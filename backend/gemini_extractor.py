@@ -282,7 +282,7 @@ def analyse_document(
             images=page_images[:max_images],
             system=SYSTEM_PROMPT,
         )
-        steps.append(f"Gemini responded — parsing structured JSON")
+        steps.append("Gemini responded — parsing structured JSON")
     except Exception as exc:
         logger.exception("Gemini API call failed")
         steps.append(f"⚠️ Gemini call failed: {exc}")

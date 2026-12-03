@@ -17,7 +17,6 @@ Requires: pip install reportlab Pillow
 """
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
 OUTPUT_DIR = Path(__file__).parent / "fixtures"
@@ -28,7 +27,7 @@ OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
 def _ensure_reportlab():
     try:
-        from reportlab.lib.pagesizes import A4
+        from reportlab.lib.pagesizes import A4  # noqa: F401  (availability check)
         return True
     except ImportError:
         print("reportlab not installed — run: pip install reportlab")
@@ -193,8 +192,7 @@ def _make_pdf(text: str, output_path: Path) -> None:
     from reportlab.lib.pagesizes import A4
     from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
     from reportlab.lib.units import cm
-    from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, HRFlowable
-    from reportlab.lib.enums import TA_LEFT
+    from reportlab.platypus import SimpleDocTemplate, Paragraph
     from reportlab.lib import colors
 
     doc = SimpleDocTemplate(
@@ -235,7 +233,6 @@ def _make_scanned_png(text: str, output_path: Path) -> None:
     a scanned document — useful for testing the OCR fallback path.
     """
     from PIL import Image, ImageDraw, ImageFont, ImageFilter
-    import random
 
     W, H = 794, 1123   # A4 at 96 DPI
     img = Image.new("RGB", (W, H), color=(255, 255, 255))

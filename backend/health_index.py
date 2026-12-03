@@ -15,7 +15,6 @@ from __future__ import annotations
 import json
 import logging
 import re
-from typing import Optional
 
 logger = logging.getLogger(__name__)
 
@@ -206,7 +205,7 @@ def compute_health_index(
             max_output_tokens=2048,
             response_mime_type="application/json",
         )
-    except Exception as exc:
+    except Exception:
         logger.exception("Health index: Gemini call failed")
 
     if not raw_response:
