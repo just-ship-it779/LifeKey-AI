@@ -21,6 +21,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+from decimal import Decimal, InvalidOperation
 from typing import Optional
 
 from tenacity import (
@@ -245,6 +246,60 @@ def _fallback_result(reason: str, ocr_used: bool) -> ExtractionResult:
     )
 
 
+# ─── Grounding check ──────────────────────────────────────────────────────────
+
+_NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
+NOT_IN_DOCUMENT = "not found in document text"
+
+
+def _numbers(text: str) -> set[Decimal]:
+    """Numbers in text as Decimals, so '2,10,000' == '210000' and '13.80' == '13.8'."""
+    found: set[Decimal] = set()
+    for token in _NUMBER.findall(text):
+        try:
+            found.add(Decimal(token.replace(",", "")))
+        except InvalidOperation:
+            pass
+    return found
+
+
+def _squash(text: str) -> str:
+    return " ".join(text.lower().split())
+
+
+def flag_ungrounded_values(result: ExtractionResult, document_text: str) -> list[str]:
+    """
+    Check every extracted value against the document's own text, not the AI's quote of it.
+
+    A numeric value is grounded when all its numbers appear in the text; a text value
+    (e.g. 'Positive') when it appears verbatim. Ungrounded values are kept for the user
+    to review, but get confidence 0 and are listed in uncertain_fields. Returns their names.
+    """
+    if not result.extracted_values:
+        return []
+
+    if len(document_text.strip()) < 20:
+        # Gemini read the page images, but there is no text layer or OCR text to check against.
+        note = f"all values ({NOT_IN_DOCUMENT}: no readable text, check each value)"
+        if note not in result.uncertain_fields:
+            result.uncertain_fields.append(note)
+        return [ev.name for ev in result.extracted_values]
+
+    doc_numbers, doc_text = _numbers(document_text), _squash(document_text)
+    ungrounded: list[str] = []
+    for ev in result.extracted_values:
+        value_numbers = _numbers(ev.value)
+        grounded = (
+            value_numbers <= doc_numbers if value_numbers
+            else bool(ev.value.strip()) and _squash(ev.value) in doc_text
+        )
+        if not grounded:
+            ev.confidence = 0.0
+            result.uncertain_fields.append(f"{ev.name} = {ev.value} ({NOT_IN_DOCUMENT})")
+            ungrounded.append(ev.name)
+    return ungrounded
+
+
 # ─── Main entry point ─────────────────────────────────────────────────────────
 
 def analyse_document(
@@ -290,6 +345,13 @@ def analyse_document(
 
     result = _parse_gemini_response(raw_response, ocr_used)
     result.ocr_was_used = ocr_used
+
+    ungrounded = flag_ungrounded_values(result, extracted_text)
+    if ungrounded:
+        steps.append(
+            f"⚠️ {len(ungrounded)} value(s) not found in the document text — marked for review: "
+            + ", ".join(ungrounded)
+        )
 
     steps.append(
         f"Extracted {len(result.extracted_values)} value(s), "
