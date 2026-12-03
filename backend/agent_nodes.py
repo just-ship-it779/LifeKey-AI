@@ -191,7 +191,10 @@ def node_verify(state: AgentState) -> dict:
     2. Flag values whose source_text doesn't contain the extracted value
        (possible hallucination guard).
     3. Check for possible conflicts with existing records in Supabase.
-    4. Set requires_user_approval = True if flags are severe.
+    4. Always set requires_user_approval = True (the user reviews every extraction).
+
+    Values are checked against the real document text earlier, in
+    gemini_extractor.flag_ungrounded_values; checks 1-2 here only compare with the AI's quote.
     """
     agent = "Verification Agent"
     flags: list[str] = []
@@ -242,26 +245,17 @@ def node_verify(state: AgentState) -> dict:
         except Exception as exc:
             logger.debug("Conflict check failed: %s", exc)
 
-    # ── 4. Decide if user approval pause is needed ───────────────────────────
-    # Require approval if: low confidence OR conflicts OR many flags
-    overall_confidence = state.get("overall_confidence", 1.0)
-    needs_approval = (
-        overall_confidence < 0.6
-        or len(flags) >= 3
-        or len(conflict_warnings) > 0
-    )
-
+    # ── 4. Always pause for the user ─────────────────────────────────────────
+    # AI output is a draft: nothing is saved as "verified" until the user approves it
+    # on the review screen (POST /api/agent/approve), however confident the model is.
     status = "completed" if not flags else "completed_with_warnings"
-    details = (
-        f"{len(flags)} flag(s), {len(conflict_warnings)} conflict(s), "
-        f"approval_required={needs_approval}"
-    )
+    details = f"{len(flags)} flag(s), {len(conflict_warnings)} conflict(s), awaiting user approval"
 
     return {
         "verification_flags": flags,
         "conflict_warnings": conflict_warnings,
         "verification_passed": len(flags) == 0,
-        "requires_user_approval": needs_approval,
+        "requires_user_approval": True,
         "activity_log": [_log_entry(agent, "Verification complete", status, details)],
     }
 
