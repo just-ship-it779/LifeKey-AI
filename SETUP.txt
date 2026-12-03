@@ -1,0 +1,81 @@
+LifeKey AI — Setup & Run Guide
+================================
+
+QUICK START (Demo Mode — no credentials needed)
+------------------------------------------------
+1. npm install
+2. npm run dev
+3. Open http://localhost:5173
+4. Click "Try Demo Account" on the login page.
+
+All features demo correctly without any API keys or database.
+
+
+FULL STACK SETUP (AI processing + real auth + database)
+--------------------------------------------------------
+
+STEP 1 — Supabase Project
+  1. Create a free project at https://supabase.com
+  2. Run the SQL migrations IN ORDER (via Supabase Dashboard → SQL Editor):
+       database/00_extensions.sql
+       database/01_schema.sql
+       database/02_rls.sql
+       database/03_triggers.sql
+       database/04_storage.sql
+       database/05_phase4_agents.sql
+  3. From Dashboard → Settings → API, note:
+       - Project URL          → VITE_SUPABASE_URL / SUPABASE_URL
+       - anon/public key      → VITE_SUPABASE_ANON_KEY / SUPABASE_ANON_KEY
+       - service_role key     → SUPABASE_SERVICE_ROLE_KEY
+       - JWT Secret           → SUPABASE_JWT_SECRET
+
+STEP 2 — Google Gemini API Key
+  1. Visit https://aistudio.google.com/app/apikey
+  2. Create a key → GEMINI_API_KEY
+
+STEP 3 — Frontend .env  (create file: .env in root)
+  VITE_SUPABASE_URL=https://xxxx.supabase.co
+  VITE_SUPABASE_ANON_KEY=eyJ...
+  VITE_API_URL=http://localhost:8000
+
+STEP 4 — Backend .env  (create file: backend/.env)
+  GEMINI_API_KEY=your_key_here
+  SUPABASE_URL=https://xxxx.supabase.co
+  SUPABASE_SERVICE_ROLE_KEY=your_service_role_key
+  SUPABASE_ANON_KEY=your_anon_key
+  SUPABASE_JWT_SECRET=your_jwt_secret
+  CORS_ORIGINS=http://localhost:5173
+
+STEP 5 — Start the Backend
+  cd backend
+  python -m venv venv          (skip if venv already exists)
+  venv\Scripts\activate        (Windows) or source venv/bin/activate (Mac/Linux)
+  pip install -r requirements.txt
+  uvicorn main:app --reload --port 8000
+
+STEP 6 — Start the Frontend
+  (open a new terminal in the project root)
+  npm install
+  npm run dev
+
+  Open http://localhost:5173
+
+
+OPTIONAL — Tesseract OCR (for scanned image documents)
+  Windows: Download from https://github.com/UB-Mannheim/tesseract/wiki
+           Add to backend/.env:
+           TESSERACT_CMD=C:\Program Files\Tesseract-OCR\tesseract.exe
+  Linux/Mac: sudo apt install tesseract-ocr  or  brew install tesseract
+
+
+PRODUCTION BUILD (frontend only)
+  npm run build
+  # Output: dist/ — serve with any static host (Vercel, Netlify, etc.)
+  # Backend: deploy to any Python host (Railway, Render, Fly.io, etc.)
+
+
+TECH STACK
+  Frontend:  React 19 + TypeScript + Vite + Tailwind CSS
+  Backend:   Python 3.11 + FastAPI + LangGraph + Google Gemini 1.5 Flash
+  Database:  Supabase (PostgreSQL + Auth + Storage)
+  AI:        Gemini multimodal, LangGraph agentic workflow, RAG assistant
