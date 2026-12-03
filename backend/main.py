@@ -352,6 +352,25 @@ async def _fallback_process(
 
 # ─── Agent: Approve & Save ────────────────────────────────────────────────────
 
+def _require_owned_or_new(
+    supa: Any, document_id: str, user_id: str, storage_path: Optional[str]
+) -> None:
+    """Approve writes with the service-role key (RLS bypassed), so ownership is checked here."""
+    if storage_path and (not storage_path.startswith(f"{user_id}/") or ".." in storage_path):
+        raise HTTPException(status_code=403, detail="Invalid storage path.")
+    rows = (
+        supa.table("medical_documents")
+        .select("user_id")
+        .eq("id", document_id)
+        .limit(1)
+        .execute()
+        .data
+    )
+    if rows and rows[0]["user_id"] != user_id:
+        # 404, not 403, so callers cannot probe which document ids exist
+        raise HTTPException(status_code=404, detail="Document not found.")
+
+
 @app.post(
     "/api/agent/approve",
     tags=["Agent Workflow"],
@@ -370,6 +389,14 @@ async def agent_approve(
             "document_id": body.document_id,
             "activity_log": [],
         })
+
+    from supabase import create_client
+    _require_owned_or_new(
+        create_client(cfg.supabase_url, cfg.supabase_service_role_key),
+        body.document_id,
+        user_id,
+        body.storage_path,
+    )
 
     try:
         from workflow import run_save_node
@@ -668,8 +695,18 @@ async def approve_document_legacy(
             update["hospital"] = body["hospital"]
         if body.get("doctor"):
             update["doctor"] = body["doctor"]
-        supa.table("medical_documents").update(update).eq("id", body["document_id"]).execute()
+        res = (
+            supa.table("medical_documents")
+            .update(update)
+            .eq("id", body["document_id"])
+            .eq("user_id", user_id)
+            .execute()
+        )
+        if not res.data:
+            raise HTTPException(status_code=404, detail="Document not found.")
         return JSONResponse(content={"ok": True, "document_id": body["document_id"]})
+    except HTTPException:
+        raise
     except Exception as exc:
         raise HTTPException(status_code=500, detail=str(exc))
 
